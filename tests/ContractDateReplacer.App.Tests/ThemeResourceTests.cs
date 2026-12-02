@@ -98,7 +98,7 @@ public class ThemeResourceTests
             var view = new ContractDateReplacer.App.Views.AttendanceCalendarView { DataContext = vm };
             var host = new Border { Child = view, LayoutTransform = new ScaleTransform(scale, scale), Background = Brushes.White };
             var size = new Size(1200, 780); host.Measure(size); host.Arrange(new Rect(size)); host.UpdateLayout();
-            foreach (string content in new[] { "← Quay lại", "Xuất bản sao Excel" })
+            foreach (string content in new[] { "← Quay lại", "Xuất bản sao" })
             {
                 var button = Assert.Single(Descendants(view).OfType<ButtonBase>().Where(b => Equals(b.Content, content)));
                 var bounds = button.TransformToAncestor(host).TransformBounds(new Rect(button.RenderSize));

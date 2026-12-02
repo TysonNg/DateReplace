@@ -235,135 +235,199 @@
             </StackPanel>
 
             <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <ItemsControl ItemsSource="{Binding FilteredDiffItemsView}">
+                <ItemsControl ItemsSource="{Binding FilteredFileGroups}">
                     <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="{x:Type vm:DiffItemViewModel}">
-                            <!-- Diff Card Container -->
-                            <Border Margin="0,0,0,12" Padding="16,14" CornerRadius="10"
+                        <DataTemplate DataType="{x:Type vm:DiffFileGroupViewModel}">
+                            <!-- File Group Container -->
+                            <Border Margin="0,0,0,14" CornerRadius="10"
                                     Background="#FFFFFF"
-                                    BorderBrush="#E2E8F0"
+                                    BorderBrush="#CBD5E1"
                                     BorderThickness="1.5">
-                                <Grid>
-                                    <Grid.RowDefinitions>
-                                        <!-- Header: Location, File, Classification -->
-                                        <RowDefinition Height="Auto" />
-                                        <!-- Diff Content (Side-by-side or Inline) -->
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
+                                <StackPanel>
+                                    <!-- File Header Title -->
+                                    <Border Background="#F1F5F9" BorderBrush="#CBD5E1" Padding="16,11">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="CornerRadius" Value="9,9,0,0" />
+                                                <Setter Property="BorderThickness" Value="0,0,0,1.5" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsExpanded}" Value="False">
+                                                        <Setter Property="CornerRadius" Value="9" />
+                                                        <Setter Property="BorderThickness" Value="0" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
 
-                                    <!-- Location & Metadata Header -->
-                                    <Grid Grid.Row="0" Margin="0,0,0,12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <WrapPanel Grid.Column="0" VerticalAlignment="Center">
-                                            <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="5" Padding="8,3" Margin="0,0,10,0">
-                                                <TextBlock Text="{Binding ClassificationTypeName}" FontWeight="Bold" FontSize="11" Foreground="#1D4ED8" />
+                                            <Border Grid.Column="0" Background="#DBEAFE" CornerRadius="7" Width="30" Height="30" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                <ui:SymbolIcon Symbol="DocumentText24" FontSize="16" Foreground="#1D4ED8" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                             </Border>
-                                            <TextBlock Text="{Binding FileName}" FontWeight="Bold" FontSize="14" Foreground="#0F172A" Margin="0,0,10,0" VerticalAlignment="Center" />
-                                            <TextBlock Text="•" Foreground="#94A3B8" Margin="0,0,10,0" VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding SourceLocation}" FontSize="12" FontWeight="SemiBold"
-                                                       Foreground="#64748B" VerticalAlignment="Center" />
-                                        </WrapPanel>
 
-                                        <!-- Diff Status Badge -->
-                                        <Border Grid.Column="1" CornerRadius="6" Padding="10,4" VerticalAlignment="Center">
-                                            <Border.Style>
-                                                <Style TargetType="Border">
-                                                    <Setter Property="Background" Value="#F1F5F9" />
-                                                    <Setter Property="BorderBrush" Value="#CBD5E1" />
-                                                    <Setter Property="BorderThickness" Value="1.5" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsChanged}" Value="True">
-                                                            <Setter Property="Background" Value="#DCFCE7" />
-                                                            <Setter Property="BorderBrush" Value="#22C55E" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Border.Style>
-                                            <TextBlock Text="{Binding DiffStatusText}" FontSize="11" FontWeight="Bold">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Foreground" Value="#64748B" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsChanged}" Value="True">
-                                                                <Setter Property="Foreground" Value="#15803D" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </Border>
-                                    </Grid>
-
-                                    <!-- VIEW OPTION A: Side-by-Side (GitHub Style) -->
-                                    <Grid Grid.Row="1" Visibility="{Binding DataContext.IsSideBySideMode, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisConverter}}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="14" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <!-- Left Column: TRƯỚC (GỐC - ĐỎ HỒNG NHẸ) -->
-                                        <Border Grid.Column="0" Padding="14,10" CornerRadius="8"
-                                                Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1.5">
-                                            <StackPanel>
-                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                                    <ui:SymbolIcon Symbol="Dismiss24" Foreground="#DC2626" FontSize="15" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                                    <TextBlock Text="TRƯỚC KHI THAY ĐỔI" FontSize="11" FontWeight="Bold" Foreground="#DC2626" VerticalAlignment="Center" />
-                                                </StackPanel>
-
-                                                <TextBlock TextWrapping="Wrap" FontSize="13" LineHeight="21" Foreground="#1E293B">
-                                                    <Run Text="{Binding ContextBefore, Mode=OneWay}" />
-                                                    <Run Text=" " />
-                                                    <Run Text="{Binding OldDateText, Mode=OneWay}"
-                                                         Foreground="#B91C1C" FontWeight="Bold" TextDecorations="Strikethrough" />
-                                                    <Run Text=" " />
-                                                    <Run Text="{Binding ContextAfter, Mode=OneWay}" />
-                                                </TextBlock>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                <TextBlock Text="{Binding FileName}" FontSize="14.5" FontWeight="Bold" Foreground="#0F172A" TextTrimming="CharacterEllipsis" ToolTip="{Binding FilePath}" />
+                                                <TextBlock Text="{Binding DirectoryPath}" FontSize="11.5" Foreground="#64748B" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" ToolTip="{Binding FilePath}" />
                                             </StackPanel>
-                                        </Border>
 
-                                        <!-- Right Column: SAU (MỚI - XANH BẠC HÀ NHẸ) -->
-                                        <Border Grid.Column="2" Padding="14,10" CornerRadius="8"
-                                                Background="#F0FDF4" BorderBrush="#BBF7D0" BorderThickness="1.5">
-                                            <StackPanel>
-                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                                    <ui:SymbolIcon Symbol="Checkmark24" Foreground="#16A34A" FontSize="15" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                                    <TextBlock Text="SAU KHI THAY ĐỔI" FontSize="11" FontWeight="Bold" Foreground="#16A34A" VerticalAlignment="Center" />
-                                                </StackPanel>
-
-                                                <TextBlock TextWrapping="Wrap" FontSize="13" LineHeight="21" Foreground="#1E293B">
-                                                    <Run Text="{Binding ContextBefore, Mode=OneWay}" />
-                                                    <Run Text=" " />
-                                                    <Run Text="{Binding NewDateText, Mode=OneWay}"
-                                                         Foreground="#15803D" FontWeight="Bold" />
-                                                    <Run Text=" " />
-                                                    <Run Text="{Binding ContextAfter, Mode=OneWay}" />
-                                                </TextBlock>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Padding="9,4" Margin="0,0,8,0">
+                                                    <TextBlock Text="{Binding SummaryBadgeText}" FontSize="11.5" FontWeight="Bold" Foreground="#1D4ED8" />
+                                                </Border>
+                                                <Button Command="{Binding ToggleExpandedCommand}" Style="{StaticResource BtnActionWhite}" Padding="10,4" FontSize="11.5">
+                                                    <Button.Content>
+                                                        <TextBlock>
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Text" Value="Thu gọn" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsExpanded}" Value="False">
+                                                                            <Setter Property="Text" Value="Mở rộng" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </Button.Content>
+                                                </Button>
                                             </StackPanel>
-                                        </Border>
-                                    </Grid>
-
-                                    <!-- VIEW OPTION B: Inline Diff (Single Flow) -->
-                                    <Border Grid.Row="1" Padding="14,12" CornerRadius="8"
-                                            Background="#F8FAFC"
-                                            BorderBrush="#E2E8F0" BorderThickness="1.5"
-                                            Visibility="{Binding DataContext.IsInlineMode, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisConverter}}">
-                                        <TextBlock TextWrapping="Wrap" FontSize="13" LineHeight="24" Foreground="#1E293B">
-                                            <Run Text="{Binding ContextBefore, Mode=OneWay}" />
-                                            <Run Text=" [ " Foreground="#DC2626" FontWeight="Bold" />
-                                            <Run Text="{Binding OldDateText, Mode=OneWay}" Foreground="#DC2626" FontWeight="Bold" TextDecorations="Strikethrough" />
-                                            <Run Text=" ] " Foreground="#DC2626" FontWeight="Bold" />
-                                            <Run Text=" ➔ [ " Foreground="#16A34A" FontWeight="Bold" />
-                                            <Run Text="{Binding NewDateText, Mode=OneWay}" Foreground="#16A34A" FontWeight="Bold" />
-                                            <Run Text=" ] " Foreground="#16A34A" FontWeight="Bold" />
-                                            <Run Text="{Binding ContextAfter, Mode=OneWay}" />
-                                        </TextBlock>
+                                        </Grid>
                                     </Border>
-                                </Grid>
+
+                                    <!-- Changes inside this file -->
+                                    <ItemsControl ItemsSource="{Binding Items}" Margin="0,0,0,2"
+                                                  Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisConverter}}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:DiffItemViewModel}">
+                                                <Border Padding="16,12" BorderBrush="#E2E8F0" BorderThickness="0,0,0,1">
+                                                    <Grid>
+                                                        <Grid.RowDefinitions>
+                                                            <!-- Header: Location, Classification -->
+                                                            <RowDefinition Height="Auto" />
+                                                            <!-- Diff Content (Side-by-side or Inline) -->
+                                                            <RowDefinition Height="Auto" />
+                                                        </Grid.RowDefinitions>
+
+                                                        <!-- Location & Metadata Header -->
+                                                        <Grid Grid.Row="0" Margin="0,0,0,10">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+
+                                                            <WrapPanel Grid.Column="0" VerticalAlignment="Center">
+                                                                <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="5" Padding="8,3" Margin="0,0,10,0">
+                                                                    <TextBlock Text="{Binding ClassificationTypeName}" FontWeight="Bold" FontSize="11" Foreground="#1D4ED8" />
+                                                                </Border>
+                                                                <TextBlock Text="{Binding SourceLocation}" FontSize="12.5" FontWeight="SemiBold"
+                                                                           Foreground="#334155" VerticalAlignment="Center" />
+                                                            </WrapPanel>
+
+                                                            <!-- Diff Status Badge -->
+                                                            <Border Grid.Column="1" CornerRadius="6" Padding="10,4" VerticalAlignment="Center">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Setter Property="Background" Value="#F1F5F9" />
+                                                                        <Setter Property="BorderBrush" Value="#CBD5E1" />
+                                                                        <Setter Property="BorderThickness" Value="1.5" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsChanged}" Value="True">
+                                                                                <Setter Property="Background" Value="#DCFCE7" />
+                                                                                <Setter Property="BorderBrush" Value="#22C55E" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Border.Style>
+                                                                <TextBlock Text="{Binding DiffStatusText}" FontSize="11" FontWeight="Bold">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Foreground" Value="#64748B" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsChanged}" Value="True">
+                                                                                    <Setter Property="Foreground" Value="#15803D" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                            </Border>
+                                                        </Grid>
+
+                                                        <!-- VIEW OPTION A: Side-by-Side (GitHub Style) -->
+                                                        <Grid Grid.Row="1" Visibility="{Binding DataContext.IsSideBySideMode, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisConverter}}">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="14" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+
+                                                            <!-- Left Column: TRƯỚC (GỐC - ĐỎ HỒNG NHẸ) -->
+                                                            <Border Grid.Column="0" Padding="14,10" CornerRadius="8"
+                                                                    Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1.5">
+                                                                <StackPanel>
+                                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                                                        <ui:SymbolIcon Symbol="Dismiss24" Foreground="#DC2626" FontSize="15" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                                                        <TextBlock Text="TRƯỚC KHI THAY ĐỔI" FontSize="11" FontWeight="Bold" Foreground="#DC2626" VerticalAlignment="Center" />
+                                                                    </StackPanel>
+
+                                                                    <TextBlock TextWrapping="Wrap" FontSize="13" LineHeight="21" Foreground="#1E293B">
+                                                                        <Run Text="{Binding ContextBefore, Mode=OneWay}" />
+                                                                        <Run Text=" " />
+                                                                        <Run Text="{Binding OldDateText, Mode=OneWay}"
+                                                                             Foreground="#B91C1C" FontWeight="Bold" TextDecorations="Strikethrough" />
+                                                                        <Run Text=" " />
+                                                                        <Run Text="{Binding ContextAfter, Mode=OneWay}" />
+                                                                    </TextBlock>
+                                                                </StackPanel>
+                                                            </Border>
+
+                                                            <!-- Right Column: SAU (MỚI - XANH BẠC HÀ NHẸ) -->
+                                                            <Border Grid.Column="2" Padding="14,10" CornerRadius="8"
+                                                                    Background="#F0FDF4" BorderBrush="#BBF7D0" BorderThickness="1.5">
+                                                                <StackPanel>
+                                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                                                        <ui:SymbolIcon Symbol="Checkmark24" Foreground="#16A34A" FontSize="15" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                                                        <TextBlock Text="SAU KHI THAY ĐỔI" FontSize="11" FontWeight="Bold" Foreground="#16A34A" VerticalAlignment="Center" />
+                                                                    </StackPanel>
+
+                                                                    <TextBlock TextWrapping="Wrap" FontSize="13" LineHeight="21" Foreground="#1E293B">
+                                                                        <Run Text="{Binding UpdatedContextBefore, Mode=OneWay}" />
+                                                                        <Run Text=" " />
+                                                                        <Run Text="{Binding NewDateText, Mode=OneWay}"
+                                                                             Foreground="#15803D" FontWeight="Bold" />
+                                                                        <Run Text=" " />
+                                                                        <Run Text="{Binding UpdatedContextAfter, Mode=OneWay}" />
+                                                                    </TextBlock>
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </Grid>
+
+                                                        <!-- VIEW OPTION B: Inline Diff (Single Flow) -->
+                                                        <Border Grid.Row="1" Padding="14,12" CornerRadius="8"
+                                                                Background="#F8FAFC"
+                                                                BorderBrush="#E2E8F0" BorderThickness="1.5"
+                                                                Visibility="{Binding DataContext.IsInlineMode, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisConverter}}">
+                                                            <TextBlock TextWrapping="Wrap" FontSize="13" LineHeight="24" Foreground="#1E293B">
+                                                                <Run Text="{Binding ContextBefore, Mode=OneWay}" />
+                                                                <Run Text=" [ " Foreground="#DC2626" FontWeight="Bold" />
+                                                                <Run Text="{Binding OldDateText, Mode=OneWay}" Foreground="#DC2626" FontWeight="Bold" TextDecorations="Strikethrough" />
+                                                                <Run Text=" ] " Foreground="#DC2626" FontWeight="Bold" />
+                                                                <Run Text=" ➔ [ " Foreground="#16A34A" FontWeight="Bold" />
+                                                                <Run Text="{Binding NewDateText, Mode=OneWay}" Foreground="#16A34A" FontWeight="Bold" />
+                                                                <Run Text=" ] " Foreground="#16A34A" FontWeight="Bold" />
+                                                                <Run Text="{Binding ContextAfter, Mode=OneWay}" />
+                                                            </TextBlock>
+                                                        </Border>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>

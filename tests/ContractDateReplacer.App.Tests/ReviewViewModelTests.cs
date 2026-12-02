@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using ContractDateReplacer.App.ViewModels;
 using ContractDateReplacer.Core.Enums;
 using ContractDateReplacer.Core.Models;
@@ -388,5 +390,149 @@ public class ReviewViewModelTests
         act.Should().NotThrow();
         vm.SelectedFileFilter.Should().Be("Tất cả các file");
         vm.FilteredDateItemsView.Cast<DateItemViewModel>().Should().HaveCount(5);
+    }
+
+    private static (ContractFileItem File, DocumentTextSegment Segment, List<DateCandidate> Candidates) CreateRedMarkedWordData()
+    {
+        var file = new ContractFileItem
+        {
+            FilePath = @"D:\Contracts\NghiemThu_T11.docx",
+            Status = FileScanStatus.Pass
+        };
+
+        const string text = "Ngày ký biên bản 30/11/2026 và ngày hợp đồng gốc 01/01/2025 và ngày cần kiểm tra 15/11/2026.";
+        var segment = new DocumentTextSegment
+        {
+            Id = "seg-1",
+            SourceLocation = "Nội dung chính, Đoạn 2",
+            LogicalText = text
+        };
+
+        var candidates = new List<DateCandidate>();
+        foreach (string raw in new[] { "30/11/2026", "01/01/2025", "15/11/2026" })
+        {
+            int idx = text.IndexOf(raw, StringComparison.Ordinal);
+            segment.RunMappings.Add(new TextRunMapping
+            {
+                LogicalStart = idx,
+                LogicalLength = raw.Length,
+                Color = "FF0000"
+            });
+            candidates.Add(new DateCandidate
+            {
+                SegmentId = segment.Id,
+                RawText = raw,
+                StartIndex = idx,
+                Length = raw.Length,
+                ParsedDate = DateTime.ParseExact(raw, "dd/MM/yyyy", null),
+                Day = int.Parse(raw[..2]),
+                Month = int.Parse(raw.Substring(3, 2)),
+                Year = int.Parse(raw.Substring(6, 4)),
+                Classification = new ClassificationResult
+                {
+                    Type = DateClassificationType.Unknown,
+                    Confidence = 0.5
+                }
+            });
+        }
+
+        return (file, segment, candidates);
+    }
+
+    [Fact]
+    public async Task AnalyzeMarkedDates_WhenNoRedDates_ShouldLogWarningAndAllowClearing()
+    {
+        var vm = new ReviewViewModel(
+            null,
+            _ => Task.FromResult<string?>("qwen2.5:3b"),
+            (_, _, _) => Task.FromResult(("keep", "ok")));
+        vm.LoadCandidates(new[] { CreateSampleDetectedData() });
+
+        await vm.AnalyzeMarkedDatesCommand.ExecuteAsync(null);
+
+        vm.ShowAiProgressPanel.Should().BeTrue();
+        vm.HasAiAnalysisLogs.Should().BeTrue();
+        vm.AiAnalysisLogs.Should().ContainSingle(l => l.Level == "Warning" && l.Message.Contains("màu đỏ"));
+        vm.ClearAiLogsCommand.CanExecute(null).Should().BeTrue();
+
+        vm.ClearAiLogsCommand.Execute(null);
+        vm.AiAnalysisLogs.Should().BeEmpty();
+        vm.ShowAiProgressPanel.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AnalyzeMarkedDates_ShouldTrackProgressAndLogEachStep()
+    {
+        var vm = new ReviewViewModel(
+            null,
+            _ => Task.FromResult<string?>("qwen2.5:3b"),
+            (_, context, _) =>
+            {
+                if (context.Contains("30/11/2026", StringComparison.Ordinal))
+                    return Task.FromResult(("month_end", "Ngày ký cuối kỳ nghiệm thu."));
+                if (context.Contains("01/01/2025", StringComparison.Ordinal))
+                    return Task.FromResult(("keep", "Ngày hợp đồng gốc."));
+                return Task.FromResult(("review", "Thiếu ngữ cảnh rõ ràng."));
+            });
+
+        vm.OllamaMonth = 12;
+        vm.OllamaYear = 2026;
+        vm.LoadCandidates(new[] { CreateRedMarkedWordData() });
+
+        await vm.AnalyzeMarkedDatesCommand.ExecuteAsync(null);
+
+        vm.IsAnalyzingMarkedDates.Should().BeFalse();
+        vm.ShowAiProgressPanel.Should().BeTrue();
+        vm.AiTotalCount.Should().Be(3);
+        vm.AiProcessedCount.Should().Be(3);
+        vm.AiProgressPercentage.Should().Be(100);
+        vm.AiProgressText.Should().Be("3/3 (100%)");
+        vm.AiAnalysisLogs.Should().Contain(l => l.Message.Contains("qwen2.5:3b") && l.Level == "Success");
+        vm.AiAnalysisLogs.Should().Contain(l => l.Message.Contains("30/11/2026") && l.Message.Contains("31/12/2026") && l.Level == "Success");
+        vm.AiAnalysisLogs.Should().Contain(l => l.Message.Contains("01/01/2025") && l.Message.Contains("Giữ nguyên"));
+        vm.AiAnalysisLogs.Should().Contain(l => l.Message.Contains("15/11/2026") && l.Level == "Warning");
+        vm.AiAnalysisLogs.Should().Contain(l => l.Message.Contains("Hoàn tất phân tích 3/3"));
+
+        vm.ToggleAiLogExpandedCommand.Execute(null);
+        vm.IsAiLogExpanded.Should().BeFalse();
+
+        vm.LoadCandidates(new[] { CreateSampleDetectedData() });
+        vm.AiAnalysisLogs.Should().BeEmpty();
+        vm.AiTotalCount.Should().Be(0);
+        vm.AiProcessedCount.Should().Be(0);
+        vm.ShowAiProgressPanel.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task AnalyzeMarkedDates_WhenModelMissingOrCancelled_ShouldLogErrorOrWarning()
+    {
+        var missingModelVm = new ReviewViewModel(
+            null,
+            _ => Task.FromResult<string?>(null),
+            (_, _, _) => Task.FromResult(("keep", "ok")));
+        missingModelVm.LoadCandidates(new[] { CreateRedMarkedWordData() });
+
+        await missingModelVm.AnalyzeMarkedDatesCommand.ExecuteAsync(null);
+
+        missingModelVm.IsAnalyzingMarkedDates.Should().BeFalse();
+        missingModelVm.AiAnalysisLogs.Should().Contain(l => l.Level == "Error" && l.Message.Contains("model Ollama"));
+
+        var tcs = new TaskCompletionSource<(string Rule, string Reason)>();
+        var cancelVm = new ReviewViewModel(
+            null,
+            _ => Task.FromResult<string?>("qwen2.5:3b"),
+            async (_, _, ct) =>
+            {
+                using var reg = ct.Register(() => tcs.TrySetCanceled(ct));
+                return await tcs.Task;
+            });
+        cancelVm.LoadCandidates(new[] { CreateRedMarkedWordData() });
+
+        var runTask = cancelVm.AnalyzeMarkedDatesCommand.ExecuteAsync(null);
+        cancelVm.AnalyzeMarkedDatesCancelCommand.Execute(null);
+        await runTask;
+
+        cancelVm.IsAnalyzingMarkedDates.Should().BeFalse();
+        cancelVm.AiAnalysisLogs.Should().Contain(l => l.Level == "Warning" && l.Message.Contains("Đã dừng phân tích"));
     }
 }

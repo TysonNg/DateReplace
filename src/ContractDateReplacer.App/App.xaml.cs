@@ -86,7 +86,7 @@ public partial class App : Application
 
                 // UI & ViewModels & Dialogs
                 services.AddSingleton<IFileDialogService, FileDialogService>();
-                services.AddSingleton<IAttendanceCalendarService, AttendanceCalendarService>();
+                services.AddSingleton<IAttendanceCalendarService, AttendanceCalendarRouter>();
                 services.AddSingleton<IAttendanceFileDialogService, AttendanceFileDialogService>();
                 services.AddSingleton<AttendanceCalendarViewModel>();
                 services.AddSingleton<DashboardViewModel>();

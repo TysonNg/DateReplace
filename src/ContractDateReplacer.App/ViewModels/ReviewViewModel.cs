@@ -1,13 +1,17 @@
-﻿using System.Data;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Data;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ContractDateReplacer.App.Services;
 using ContractDateReplacer.Core.Enums;
+using ContractDateReplacer.Core.Helpers;
 using ContractDateReplacer.Core.Interfaces;
 using ContractDateReplacer.Core.Models;
 
@@ -20,8 +24,268 @@ namespace ContractDateReplacer.App.ViewModels;
 /// </summary>
 public partial class ReviewViewModel : ObservableObject
 {
+    public int[] OllamaMonths { get; } = Enumerable.Range(1, 12).ToArray();
+    public int[] OllamaYears { get; } = Enumerable.Range(1900, 201).ToArray();
+
+    public ObservableCollection<LogEntryItem> AiAnalysisLogs { get; } = new();
+
+    [ObservableProperty] private int _ollamaMonth = DateTime.Today.Month;
+    [ObservableProperty] private int _ollamaYear = DateTime.Today.Year;
+    [ObservableProperty] private string _ollamaModel = "Tự động chọn";
+    [ObservableProperty] private string _ollamaStatus = "";
+    [ObservableProperty] private string _ollamaConnectionStatus = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AiProgressText))]
+    [NotifyPropertyChangedFor(nameof(IsAiIndeterminate))]
+    private int _aiTotalCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AiProgressText))]
+    private int _aiProcessedCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AiProgressText))]
+    private double _aiProgressPercentage;
+
+    [ObservableProperty]
+    private bool _isAiLogExpanded = true;
+
+    public bool HasAiAnalysisLogs => AiAnalysisLogs.Count > 0;
+    public bool ShowAiProgressPanel => IsAnalyzingMarkedDates || AiAnalysisLogs.Count > 0;
+    public bool IsAiIndeterminate => IsAnalyzingMarkedDates && AiTotalCount == 0;
+    public string AiProgressText => AiTotalCount > 0
+        ? $"{AiProcessedCount}/{AiTotalCount} ({AiProgressPercentage:F0}%)"
+        : string.Empty;
+
+    [RelayCommand]
+    private void ToggleAiLogExpanded() => IsAiLogExpanded = !IsAiLogExpanded;
+
+    private bool CanClearAiLogs() => !IsAnalyzingMarkedDates;
+
+    [RelayCommand(CanExecute = nameof(CanClearAiLogs))]
+    private void ClearAiLogs() => ResetAiProgress();
+
+    private void AddAiLog(string message, string level = "Info")
+    {
+        AiAnalysisLogs.Add(new LogEntryItem(message, level));
+        OnPropertyChanged(nameof(HasAiAnalysisLogs));
+        OnPropertyChanged(nameof(ShowAiProgressPanel));
+    }
+
+    private void ResetAiProgress()
+    {
+        AiAnalysisLogs.Clear();
+        AiTotalCount = 0;
+        AiProcessedCount = 0;
+        AiProgressPercentage = 0;
+        OnPropertyChanged(nameof(HasAiAnalysisLogs));
+        OnPropertyChanged(nameof(ShowAiProgressPanel));
+    }
+
+    private void UpdateAiProgress(int processed, int total)
+    {
+        AiProcessedCount = processed;
+        AiTotalCount = total;
+        AiProgressPercentage = total > 0 ? Math.Round((double)processed / total * 100.0, 1) : 0;
+    }
+
+    [RelayCommand]
+    private async Task CheckOllamaAsync()
+    {
+        OllamaConnectionStatus = "Đang kiểm tra Ollama cục bộ…";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        try
+        {
+            string? model = await _chooseOllamaModelAsync(timeout.Token);
+            OllamaConnectionStatus = model == null
+                ? "Đã kết nối Ollama. Chưa có model chat cục bộ. Trong PowerShell, chạy: ollama pull qwen2.5:3b"
+                : $"Đã kết nối Ollama. Model sẵn sàng: {model}.";
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            OllamaConnectionStatus = "Ollama chưa phản hồi trong 10 giây. Hãy mở Ollama rồi kiểm tra lại.";
+        }
+        catch (System.Net.Http.HttpRequestException ex) when (ex.StatusCode == null)
+        {
+            OllamaConnectionStatus = "Không kết nối được Ollama tại 127.0.0.1:11434. Hãy mở Ollama rồi kiểm tra lại.";
+        }
+        catch (Exception ex)
+        {
+            OllamaConnectionStatus = $"Chưa xác minh được model Ollama: {ex.Message}";
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanContinueToPreview))]
+    [NotifyPropertyChangedFor(nameof(ShowAiProgressPanel))]
+    [NotifyPropertyChangedFor(nameof(IsAiIndeterminate))]
+    [NotifyCanExecuteChangedFor(nameof(ClearAiLogsCommand))]
+    private bool _isAnalyzingMarkedDates;
+
+    [RelayCommand(IncludeCancelCommand = true)]
+    private async Task AnalyzeMarkedDatesAsync(CancellationToken cancellationToken)
+    {
+        ResetAiProgress();
+        IsAiLogExpanded = true;
+
+        var wordDates = DateItems.Where(item => item.FileItem.DocumentType != "Excel").ToArray();
+        var marked = wordDates.Where(item => item.CanReplace && item.Segment != null &&
+            MarkedDateRules.IsRed(item.Segment, item.Candidate)).ToArray();
+        if (marked.Length == 0)
+        {
+            OllamaStatus = "Chưa tìm thấy ngày Word có toàn bộ chữ số màu đỏ chuẩn.";
+            AddAiLog("Không tìm thấy ngày Word có toàn bộ chữ số màu đỏ chuẩn để phân tích.", "Warning");
+            return;
+        }
+
+        var period = new DateTime(OllamaYear, OllamaMonth, 1);
+        var rangeItems = FindMarkedMonthRanges(wordDates);
+        var markedItems = marked.Concat(rangeItems).Distinct().ToArray();
+        IsAnalyzingMarkedDates = true;
+        UpdateAiProgress(0, 0);
+        int processed = 0;
+        int review = 0;
+        try
+        {
+            OllamaModel = "Tự động chọn";
+            OllamaStatus = "Đang tìm model Ollama cục bộ…";
+            AddAiLog($"Phát hiện {markedItems.Length} vị trí ngày cần phân tích cho kỳ {period:MM/yyyy}.", "Info");
+            AddAiLog("Đang tìm model Ollama cục bộ hỗ trợ chat...", "Info");
+
+            string? model = await _chooseOllamaModelAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (model == null)
+            {
+                OllamaStatus = "Ollama chưa có model cục bộ hỗ trợ chat. Hãy tải model một lần rồi bấm Phân tích chữ đỏ lại.";
+                AddAiLog("Chưa có model Ollama cục bộ hỗ trợ chat. Hãy chạy 'ollama pull qwen2.5:3b' rồi thử lại.", "Error");
+                return;
+            }
+
+            if (!DateItems.Contains(marked[0])) return;
+            OllamaModel = model;
+            UpdateAiProgress(0, markedItems.Length);
+            AddAiLog($"Đã sẵn sàng với model: {model}. Bắt đầu phân tích từng vị trí...", "Success");
+
+            foreach (var item in wordDates)
+            {
+                item.IsSelected = false;
+                item.OllamaExplanation = "";
+            }
+
+            foreach (var item in markedItems)
+            {
+                int currentIndex = processed + 1;
+                OllamaStatus = $"Đang phân tích {currentIndex}/{markedItems.Length} ngày chữ đỏ cho kỳ {period:MM/yyyy}…";
+                AddAiLog($"[{currentIndex}/{markedItems.Length}] Đang phân tích \"{item.RawText}\" ({item.FileName} — {item.SourceLocation})...", "Info");
+
+                if (rangeItems.Contains(item))
+                {
+                    item.TargetNewDate = MarkedDateRules.ResolveEquivalent(item.Candidate.ParsedDate!.Value, period);
+                    item.IsSelected = item.TargetNewDate.HasValue;
+                    item.OllamaExplanation = "Quy tắc kỳ tháng: cập nhật đồng thời ngày đầu và ngày cuối tháng.";
+                    if (item.TargetNewDate.HasValue)
+                    {
+                        AddAiLog($"[{currentIndex}/{markedItems.Length}] \"{item.RawText}\" → Áp dụng quy tắc kỳ tháng: {item.TargetNewDate:dd/MM/yyyy}.", "Success");
+                    }
+                    else
+                    {
+                        AddAiLog($"[{currentIndex}/{markedItems.Length}] \"{item.RawText}\" → Không quy đổi được theo quy tắc kỳ tháng.", "Warning");
+                    }
+                    processed++;
+                    UpdateAiProgress(processed, markedItems.Length);
+                    continue;
+                }
+
+                string rule;
+                string reason;
+                bool timedOut = false;
+                try
+                {
+                    (rule, reason) = await _classifyOllamaDateAsync(model,
+                        $"Tên mẫu: {item.FileName}\nVị trí: {item.SourceLocation}\nKỳ đích: {period:MM/yyyy}\nĐoạn có ngày đánh dấu trong ngoặc vuông: {item.FormattedContextDisplay}",
+                        cancellationToken);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    rule = "review";
+                    reason = "Ollama mất quá nhiều thời gian cho ngày này.";
+                    timedOut = true;
+                }
+                if (!DateItems.Contains(item)) return;
+
+                bool monthOnly = item.Candidate.PatternType is DatePatternType.MonthYearDelimited or DatePatternType.VietnameseMonthYear;
+                var target = monthOnly == (rule == "month_year")
+                    ? rule is "month_start" or "month_end" or "same_day" && item.Candidate.ParsedDate is DateTime sourceDate
+                        ? MarkedDateRules.ResolveEquivalent(sourceDate, period)
+                        : MarkedDateRules.Resolve(rule, period, item.Candidate.Day)
+                    : null;
+                if (item.IsSensitivePersonalData) target = null;
+                if (target.HasValue)
+                {
+                    item.TargetNewDate = target;
+                    item.IsSelected = true;
+                    AddAiLog($"[{currentIndex}/{markedItems.Length}] \"{item.RawText}\" → Đề xuất {target:dd/MM/yyyy} (quy tắc: {rule}). {reason}", "Success");
+                }
+                else if (rule == "keep")
+                {
+                    AddAiLog($"[{currentIndex}/{markedItems.Length}] \"{item.RawText}\" → Giữ nguyên (quy tắc: keep). {reason}", "Info");
+                }
+                else
+                {
+                    review++;
+                    AddAiLog($"[{currentIndex}/{markedItems.Length}] \"{item.RawText}\" → Cần xem lại ({(timedOut ? "hết thời gian" : $"quy tắc: {rule}")}). {reason}", "Warning");
+                }
+
+                item.OllamaExplanation = target.HasValue ? $"Ollama đề xuất {target:dd/MM/yyyy}. {reason}" :
+                    rule == "keep" ? $"Ollama đề xuất giữ nguyên. {reason}" : $"Cần xem lại. {reason}";
+                processed++;
+                UpdateAiProgress(processed, markedItems.Length);
+            }
+            OllamaStatus = $"Đã phân tích {processed} vị trí, {review} ngày cần xem lại. Kiểm tra lựa chọn trước khi xuất.";
+            AddAiLog($"Hoàn tất phân tích {processed}/{markedItems.Length} vị trí ({review} ngày cần xem lại).", review > 0 ? "Warning" : "Success");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            OllamaStatus = $"Đã dừng sau {processed}/{markedItems.Length} ngày. Các ngày còn lại chưa được phân tích.";
+            AddAiLog($"Đã dừng phân tích theo yêu cầu sau {processed}/{markedItems.Length} vị trí.", "Warning");
+        }
+        catch (Exception ex)
+        {
+            OllamaStatus = $"Ollama dừng sau {processed}/{markedItems.Length} ngày. Kiểm tra Ollama đang chạy trên máy. {ex.Message}";
+            AddAiLog($"Lỗi khi phân tích sau {processed}/{markedItems.Length} vị trí: {ex.Message}", "Error");
+        }
+        finally
+        {
+            IsAnalyzingMarkedDates = false;
+        }
+    }
+
+    private static HashSet<DateItemViewModel> FindMarkedMonthRanges(IEnumerable<DateItemViewModel> dates)
+    {
+        var result = new HashSet<DateItemViewModel>();
+        foreach (var group in dates.Where(item => item.Segment != null).GroupBy(item => item.Segment!))
+        {
+            var items = group.OrderBy(item => item.Candidate.StartIndex).ToArray();
+            for (int i = 1; i < items.Length; i++)
+            {
+                var first = items[i - 1];
+                var last = items[i];
+                if (!first.CanReplace || !last.CanReplace || first.IsSensitivePersonalData || last.IsSensitivePersonalData ||
+                    !MarkedDateRules.IsFullMonthRange(group.Key, first.Candidate, last.Candidate))
+                    continue;
+
+                result.Add(first);
+                result.Add(last);
+            }
+        }
+        return result;
+    }
+
     private const string AllFilesFilter = "Tất cả các file";
     private readonly IDateIntelligenceService? _dateIntelligenceService;
+    private readonly Func<CancellationToken, Task<string?>> _chooseOllamaModelAsync;
+    private readonly Func<string, string, CancellationToken, Task<(string Rule, string Reason)>> _classifyOllamaDateAsync;
     private readonly List<ContractFileItem> _previewFiles = new();
     private readonly Dictionary<string, string> _fileFilterPathByLabel = new(StringComparer.OrdinalIgnoreCase);
 
@@ -92,8 +356,18 @@ public partial class ReviewViewModel : ObservableObject
     public event Action? RequestNavigateToPreview;
 
     public ReviewViewModel(IDateIntelligenceService? dateIntelligenceService = null)
+        : this(dateIntelligenceService, OllamaDateAnalysis.ChooseModelAsync, OllamaDateAnalysis.ClassifyAsync)
+    {
+    }
+
+    internal ReviewViewModel(
+        IDateIntelligenceService? dateIntelligenceService,
+        Func<CancellationToken, Task<string?>> chooseOllamaModelAsync,
+        Func<string, string, CancellationToken, Task<(string Rule, string Reason)>> classifyOllamaDateAsync)
     {
         _dateIntelligenceService = dateIntelligenceService;
+        _chooseOllamaModelAsync = chooseOllamaModelAsync ?? throw new ArgumentNullException(nameof(chooseOllamaModelAsync));
+        _classifyOllamaDateAsync = classifyOllamaDateAsync ?? throw new ArgumentNullException(nameof(classifyOllamaDateAsync));
         FilteredDateItemsView = CollectionViewSource.GetDefaultView(DateItems);
         FilteredDateItemsView.Filter = FilterDateItem;
 
@@ -102,6 +376,8 @@ public partial class ReviewViewModel : ObservableObject
 
     public void LoadCandidates(IEnumerable<(ContractFileItem File, DocumentTextSegment Segment, List<DateCandidate> Candidates)> detectedItems)
     {
+        ResetAiProgress();
+        OllamaStatus = string.Empty;
         var detected = detectedItems.ToList();
         SelectedSheetFilter = "Tất cả sheet";
         SheetFilterOptions.Clear();
@@ -312,13 +588,14 @@ public partial class ReviewViewModel : ObservableObject
     [RelayCommand]
     public void NavigateBack()
     {
+        AnalyzeMarkedDatesCommand.Cancel();
         RequestNavigateBack?.Invoke();
     }
 
     [RelayCommand]
     public void ContinueToPreview()
     {
-        RequestNavigateToPreview?.Invoke();
+        if (CanContinueToPreview) RequestNavigateToPreview?.Invoke();
     }
 
     #endregion
@@ -502,7 +779,7 @@ public partial class ReviewViewModel : ObservableObject
         get
         {
             var selectedItems = DateItems.Where(d => d.IsSelected).ToList();
-            return selectedItems.Count > 0 && selectedItems.All(d => d.CanReplace && d.TargetNewDate.HasValue) && selectedItems.Any(d => d.HasEffectiveChange);
+            return !IsAnalyzingMarkedDates && selectedItems.Count > 0 && selectedItems.All(d => d.CanReplace && d.TargetNewDate.HasValue) && selectedItems.Any(d => d.HasEffectiveChange);
         }
     }
 

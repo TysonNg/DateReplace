@@ -248,4 +248,74 @@ public class PreviewViewModelTests
         act.Should().NotThrow();
         vm.SelectedFileFilter.Should().Be("Tất cả các file");
     }
+
+    [Fact]
+    public void PreviewViewModel_FilteredFileGroups_ShouldGroupChangesByFilePathAndSyncWithFilters()
+    {
+        var baseItems = CreateSampleDateItems();
+        var secondSegment = new DocumentTextSegment
+        {
+            ParagraphIndex = 8,
+            SourceLocation = "Nội dung chính, Đoạn 8"
+        };
+        var extraSameFileItem = new DateItemViewModel(
+            new DateCandidate
+            {
+                RawText = "15/09/2026",
+                PatternType = DatePatternType.StandardSlash,
+                Day = 15,
+                Month = 9,
+                Year = 2026,
+                ContextBefore = "Hiệu lực từ ",
+                ContextAfter = " đến hết năm",
+                Classification = new ClassificationResult
+                {
+                    Type = DateClassificationType.ContractEffectiveDate,
+                    Confidence = 0.95,
+                    IsRecommendedForReplacement = true
+                }
+            },
+            baseItems[0].FileItem,
+            secondSegment)
+        {
+            IsSelected = true,
+            TargetNewDate = new DateTime(2026, 10, 15)
+        };
+
+        var duplicateNameOtherFolderFile = new ContractFileItem
+        {
+            FilePath = @"E:\Archive\HD_01.docx",
+            Status = FileScanStatus.Pass
+        };
+        var otherFileItem = new DateItemViewModel(baseItems[0].Candidate, duplicateNameOtherFolderFile, baseItems[0].Segment)
+        {
+            IsSelected = true,
+            TargetNewDate = new DateTime(2026, 10, 20)
+        };
+
+        var vm = new PreviewViewModel();
+        vm.LoadDiffItems(new[] { baseItems[0], baseItems[1], extraSameFileItem, otherFileItem });
+
+        // Mặc định OnlyShowChanged = true: 2 tệp (2 đường dẫn khác nhau), tệp đầu gom 2 thay đổi, tệp thứ 2 có 1 thay đổi
+        vm.FilteredFileGroups.Should().HaveCount(2);
+        vm.FilteredFileGroups[0].FileName.Should().Be("HD_01.docx");
+        vm.FilteredFileGroups[0].DirectoryPath.Should().Be(@"D:\Contracts");
+        vm.FilteredFileGroups[0].Items.Should().HaveCount(2);
+        vm.FilteredFileGroups[0].SummaryBadgeText.Should().Be("2 thay đổi");
+        vm.FilteredFileGroups[1].DirectoryPath.Should().Be(@"E:\Archive");
+        vm.FilteredFileGroups[1].Items.Should().HaveCount(1);
+
+        // Thu gọn tệp đầu tiên và bật hiển thị cả mục không đổi -> giữ trạng thái thu gọn và cập nhật badge
+        vm.FilteredFileGroups[0].ToggleExpandedCommand.Execute(null);
+        vm.FilteredFileGroups[0].IsExpanded.Should().BeFalse();
+
+        vm.OnlyShowChanged = false;
+        vm.FilteredFileGroups[0].IsExpanded.Should().BeFalse();
+        vm.FilteredFileGroups[0].Items.Should().HaveCount(3);
+        vm.FilteredFileGroups[0].SummaryBadgeText.Should().Be("2 thay đổi • 3 vị trí");
+
+        // Lọc theo từ khóa chỉ khớp tệp thứ 2 -> nhóm tệp đầu biến mất
+        vm.SearchKeyword = "20 tháng 10";
+        vm.FilteredFileGroups.Should().ContainSingle(g => g.FilePath == duplicateNameOtherFolderFile.FilePath);
+    }
 }

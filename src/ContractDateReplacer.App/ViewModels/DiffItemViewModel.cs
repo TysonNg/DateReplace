@@ -28,11 +28,33 @@ public partial class DiffItemViewModel : ObservableObject
     public string ContextBefore => SourceItem.ContextBefore;
     public string ContextAfter => SourceItem.ContextAfter;
 
-    public DiffItemViewModel(DateItemViewModel sourceItem)
+    public string UpdatedContextBefore { get; }
+    public string UpdatedContextAfter { get; }
+
+    public DiffItemViewModel(DateItemViewModel sourceItem, IEnumerable<DateItemViewModel>? otherChanges = null)
     {
         SourceItem = sourceItem;
 
         NewDateText = sourceItem.FormattedReplacementText;
+        int start = sourceItem.Candidate.StartIndex;
+        UpdatedContextBefore = ApplyContextChanges(ContextBefore, start - ContextBefore.Length, otherChanges);
+        UpdatedContextAfter = ApplyContextChanges(ContextAfter, start + sourceItem.Candidate.Length, otherChanges);
+    }
+
+    private static string ApplyContextChanges(string context, int start, IEnumerable<DateItemViewModel>? changes)
+    {
+        if (changes == null || start < 0) return context;
+
+        int end = start + context.Length;
+        foreach (var item in changes.OrderByDescending(item => item.Candidate.StartIndex))
+        {
+            var candidate = item.Candidate;
+            if (candidate.StartIndex < start || candidate.StartIndex + candidate.Length > end) continue;
+            int local = candidate.StartIndex - start;
+            context = context.Remove(local, candidate.Length).Insert(local, item.FormattedReplacementText);
+        }
+
+        return context;
     }
 
     // Side-by-Side: Văn bản trước khi thay

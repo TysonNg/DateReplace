@@ -57,7 +57,12 @@ public partial class DateItemViewModel : ObservableObject
     public string StorageTypeLabel => !CanReplace ? (Segment?.IsSpreadsheetFormula == true ? "Công thức / Chỉ đọc" : "Ô được bảo vệ / Chỉ đọc") :
         System.IO.Path.GetExtension(FilePath).Equals(".xlsx", StringComparison.OrdinalIgnoreCase)
             ? (Segment?.IsSpreadsheetNumericDate == true ? "Ngày Excel (số)" : "Văn bản") : "Văn bản Word";
-    public string ClassificationExplanation => Candidate.Classification.Explanation;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ClassificationExplanation))]
+    private string _ollamaExplanation = "";
+
+    public string ClassificationExplanation => string.IsNullOrWhiteSpace(OllamaExplanation)
+        ? Candidate.Classification.Explanation : OllamaExplanation;
 
 partial void OnIsSelectedChanged(bool value)
     {

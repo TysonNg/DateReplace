@@ -19,6 +19,7 @@ public partial class PreviewViewModel : ObservableObject
     private const string AllFilesFilter = "Tất cả các file";
     private readonly Dictionary<string, string> _fileFilterPathByLabel = new(StringComparer.OrdinalIgnoreCase);
     public ObservableCollection<DiffItemViewModel> DiffItems { get; } = new();
+    public ObservableCollection<DiffFileGroupViewModel> FilteredFileGroups { get; } = new();
     public ICollectionView FilteredDiffItemsView { get; }
 
     public ObservableCollection<string> FileFilterOptions { get; } = new();
@@ -58,6 +59,7 @@ public partial class PreviewViewModel : ObservableObject
     public void LoadDiffItems(IEnumerable<DateItemViewModel> dateItems)
     {
         DiffItems.Clear();
+        FilteredFileGroups.Clear();
         _fileFilterPathByLabel.Clear();
         FileFilterOptions.Clear();
         FileFilterOptions.Add(AllFilesFilter);
@@ -79,33 +81,67 @@ public partial class PreviewViewModel : ObservableObject
         SearchKeyword = string.Empty;
         IsConfirmedByUser = false;
 
+        var changedBySegment = items.Where(item => item.Segment != null && item.HasEffectiveChange)
+            .ToLookup(item => item.Segment!);
         foreach (var item in items)
         {
-            var diffVm = new DiffItemViewModel(item);
+            var diffVm = new DiffItemViewModel(item, item.Segment == null ? null : changedBySegment[item.Segment]);
             DiffItems.Add(diffVm);
         }
 
         UpdateCounters();
-        FilteredDiffItemsView.Refresh();
-        OnPropertyChanged(nameof(HasDiffItems));
+        RefreshFilteredDiffs();
     }
 
     partial void OnSelectedFileFilterChanged(string? value)
     {
-        FilteredDiffItemsView.Refresh();
-        OnPropertyChanged(nameof(HasDiffItems));
+        RefreshFilteredDiffs();
     }
 
     partial void OnOnlyShowChangedChanged(bool value)
     {
-        FilteredDiffItemsView.Refresh();
-        OnPropertyChanged(nameof(HasDiffItems));
+        RefreshFilteredDiffs();
     }
 
     partial void OnSearchKeywordChanged(string value)
     {
+        RefreshFilteredDiffs();
+    }
+
+    private void RefreshFilteredDiffs()
+    {
         FilteredDiffItemsView.Refresh();
+        RebuildFileGroups();
         OnPropertyChanged(nameof(HasDiffItems));
+    }
+
+    private void RebuildFileGroups()
+    {
+        var expandedStates = FilteredFileGroups.ToDictionary(
+            group => group.FilePath,
+            group => group.IsExpanded,
+            StringComparer.OrdinalIgnoreCase);
+
+        FilteredFileGroups.Clear();
+
+        foreach (var group in FilteredDiffItemsView.Cast<DiffItemViewModel>()
+                     .GroupBy(item => item.FilePath, StringComparer.OrdinalIgnoreCase))
+        {
+            var items = group.ToList();
+            var first = items[0];
+            var groupVm = new DiffFileGroupViewModel(
+                first.FileName,
+                first.FilePath,
+                first.SourceItem.FileItem.DirectoryPath,
+                items);
+
+            if (expandedStates.TryGetValue(first.FilePath, out bool wasExpanded))
+            {
+                groupVm.IsExpanded = wasExpanded;
+            }
+
+            FilteredFileGroups.Add(groupVm);
+        }
     }
 
     partial void OnIsConfirmedByUserChanged(bool value)

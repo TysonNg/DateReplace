@@ -193,3 +193,9 @@ Khi chọn tháng/năm và xuất bảng chấm công, ứng dụng cập nhật
 ### Tính toán lại sau khi xuất
 
 Bản xuất xóa bộ nhớ đệm thứ tự tính toán cũ (`calcChain`) và yêu cầu Excel tính lại để tránh cảnh báo phục hồi khi cột tổng được dời. Cài đặt tính toán khác của workbook được giữ nguyên. Nếu workbook đang dùng chế độ tính toán thủ công, dùng F9 trong Excel khi cần tính lại.
+
+## Dùng chữ đỏ với Ollama và cập nhật lịch Word
+
+- Trên mẫu Word, dùng màu chữ **đỏ chuẩn (#FF0000)** cho toàn bộ chữ số trong ngày, khoảng ngày hoặc tháng/năm cần đổi. Lưu mẫu để dùng lại mỗi kỳ.
+- Trong màn hình duyệt, chọn **Tháng đích** và **Năm đích** cạnh ô **Model Ollama**. Bấm **Kiểm tra Ollama** để xem kết nối và model. Nếu chưa có model, mở PowerShell và chạy `ollama pull qwen2.5:3b`. Khi sẵn sàng, bấm **Phân tích chữ đỏ** để DateReplace tự chọn model cục bộ đã cài. Kiểm tra lý do và ngày mới trước khi xuất.
+- Với bảng Word dạng lịch, mở **Lịch tháng**, chọn tệp .docx, chọn tháng/năm đích, rồi xem trước và xuất bản sao. Ứng dụng nhận bảng theo tiêu đề và dãy cột ngày có sẵn, cập nhật hàng thứ nếu nhận diện được và dời màu xanh sang Chủ nhật. Dùng bản sao đó làm đầu vào cho bước Ollama nếu còn ngày chữ đỏ ở phần văn bản ngoài bảng.

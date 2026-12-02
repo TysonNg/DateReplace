@@ -17,7 +17,7 @@
                 <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Padding="20" Margin="0,0,0,16">
                     <StackPanel IsEnabled="{Binding CanEdit}">
                         <TextBlock Text="1. Chọn tệp và bảng" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,12"/>
-                        <DockPanel LastChildFill="True"><Button Content="Chọn tệp Excel…" Command="{Binding ChooseFileCommand}" Padding="14,9" Margin="0,0,12,0"/>
+                        <DockPanel LastChildFill="True"><Button Content="Chọn tệp Word hoặc Excel…" Command="{Binding ChooseFileCommand}" Padding="14,9" Margin="0,0,12,0"/>
                             <TextBox Text="{Binding SourcePath, Mode=OneWay}" IsReadOnly="True" VerticalContentAlignment="Center" AutomationProperties.Name="Tệp bảng chấm công"/>
                         </DockPanel>
                         <TextBlock Text="Sheet / bảng nhận diện được" Margin="0,14,0,6"/>
@@ -57,7 +57,7 @@
             <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="#334155" Margin="0,0,16,0"/>
                 <WrapPanel Grid.Column="1" VerticalAlignment="Center"><Button Content="Mở thư mục" Command="{Binding OpenOutputFolderCommand}" Padding="12,9" Margin="0,0,8,0"/>
-                    <ui:Button Content="Xuất bản sao Excel" Command="{Binding ExportCommand}" Appearance="Primary" Padding="16,9"/>
+                    <ui:Button Content="Xuất bản sao" Command="{Binding ExportCommand}" Appearance="Primary" Padding="16,9"/>
                 </WrapPanel>
             </Grid>
         </Border>

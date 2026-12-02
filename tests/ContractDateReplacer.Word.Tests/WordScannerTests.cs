@@ -311,4 +311,55 @@ public class WordScannerTests : IDisposable
         isValid.Should().BeTrue();
         errors.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task ScanDocument_WhenDateUsesDarkRedOrInheritedStyleColor_PreservesColorForMarkedDateDetection()
+    {
+        string filePath = Path.Combine(_tempDirectory, "DarkRedAndStyleColor.docx");
+
+        using (var doc = WordprocessingDocument.Create(filePath, WordprocessingDocumentType.Document))
+        {
+            var mainPart = doc.AddMainDocumentPart();
+            var stylesPart = mainPart.AddNewPart<StyleDefinitionsPart>();
+            stylesPart.Styles = new Styles(
+                new Style(
+                    new StyleName { Val = "RedMark" },
+                    new StyleRunProperties(new Color { Val = "C00000" }))
+                {
+                    Type = StyleValues.Character,
+                    StyleId = "RedMark"
+                });
+
+            var directDarkRedRun = new Run(new Text("ngày 31 tháng 10 năm 2026"))
+            {
+                RunProperties = new RunProperties(new Color { Val = "C00000" })
+            };
+            var p1 = new Paragraph(
+                new Run(new Text("Hôm nay, ") { Space = SpaceProcessingModeValues.Preserve }),
+                directDarkRedRun);
+
+            var styledRedRun = new Run(new Text("ngày 01 tháng 10 năm 2026"))
+            {
+                RunProperties = new RunProperties(new RunStyle { Val = "RedMark" })
+            };
+            var p2 = new Paragraph(
+                new Run(new Text("Căn cứ hợp đồng ký ") { Space = SpaceProcessingModeValues.Preserve }),
+                styledRedRun);
+
+            mainPart.Document = new Document(new Body(p1, p2));
+            mainPart.Document.Save();
+        }
+
+        var scanner = new WordDocumentScanner();
+        var detector = new ContractDateReplacer.Core.Services.DateDetector();
+        var segments = await scanner.ScanDocumentAsync(filePath);
+
+        segments.Should().HaveCount(2);
+        foreach (var seg in segments)
+        {
+            var candidates = detector.DetectDates(seg);
+            candidates.Should().ContainSingle();
+            ContractDateReplacer.Core.Helpers.MarkedDateRules.IsRed(seg, candidates[0]).Should().BeTrue();
+        }
+    }
 }

@@ -131,6 +131,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Border Style="{StaticResource Panel}" Margin="0,0,0,16">
             <Grid>
@@ -170,7 +171,22 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <TextBlock Text="Thao tác hàng loạt" Style="{StaticResource SectionTitle}" />
+                <StackPanel>
+                    <TextBlock Text="Thao tác hàng loạt" Style="{StaticResource SectionTitle}" />
+                    <WrapPanel Margin="0,4,0,8">
+                        <TextBlock Text="Model Ollama" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="{Binding OllamaModel}" VerticalAlignment="Center" FontWeight="SemiBold" />
+                        <Button Content="Kiểm tra Ollama" Command="{Binding CheckOllamaCommand}" Margin="8,0,0,0" />
+                        <TextBlock Text="Tháng đích" VerticalAlignment="Center" Margin="12,0,6,0" />
+                        <ComboBox ItemsSource="{Binding OllamaMonths}" SelectedItem="{Binding OllamaMonth, Mode=TwoWay}" Width="62" AutomationProperties.Name="Tháng đích Ollama" />
+                        <TextBlock Text="Năm đích" VerticalAlignment="Center" Margin="12,0,6,0" />
+                        <ComboBox ItemsSource="{Binding OllamaYears}" SelectedItem="{Binding OllamaYear, Mode=TwoWay}" Width="84" AutomationProperties.Name="Năm đích Ollama" />
+                        <Button Content="Phân tích chữ đỏ" Command="{Binding AnalyzeMarkedDatesCommand}" Margin="8,0" />
+                        <Button Content="Dừng" Command="{Binding AnalyzeMarkedDatesCancelCommand}" />
+                    </WrapPanel>
+                    <TextBlock Text="{Binding OllamaConnectionStatus}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding OllamaStatus}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                </StackPanel>
                 <DockPanel Grid.Row="1" LastChildFill="False">
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
                         <Button Content="Chọn theo đề xuất" Command="{Binding SelectAllRecommendedCommand}" Style="{StaticResource QuietButton}" Margin="0,0,8,0" />
@@ -309,7 +325,94 @@
                 </Grid>
             </Border>
         </Grid>
-        <Border Grid.Row="3" Style="{StaticResource Panel}" Margin="0,16,0,0">
+        <Border Grid.Row="3" Style="{StaticResource Panel}" Margin="0,12,0,0" Padding="14,12" Visibility="{Binding ShowAiProgressPanel, Converter={StaticResource BoolToVis}}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0" Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Log tiến độ phân tích AI" FontSize="13" FontWeight="SemiBold" Foreground="#0F172A" VerticalAlignment="Center" />
+                        <Border Background="#DBEAFE" CornerRadius="4" Padding="6,2" Margin="8,0,0,0" VerticalAlignment="Center"
+                                Visibility="{Binding IsAnalyzingMarkedDates, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Đang chạy" FontSize="11" FontWeight="SemiBold" Foreground="#1D4ED8" />
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding OllamaStatus}" ToolTip="{Binding OllamaStatus}" Foreground="#475569" VerticalAlignment="Center" Margin="12,0" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding AiProgressText}" FontWeight="SemiBold" Foreground="#2563EB" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <Button Command="{Binding ToggleAiLogExpandedCommand}" Style="{StaticResource QuietButton}" Padding="8,4" Margin="0,0,6,0">
+                            <Button.Content>
+                                <TextBlock>
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="Thu gọn" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsAiLogExpanded}" Value="False">
+                                                    <Setter Property="Text" Value="Mở rộng" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Button.Content>
+                        </Button>
+                        <Button Content="Đóng log" Command="{Binding ClearAiLogsCommand}" Style="{StaticResource QuietButton}" Padding="8,4" />
+                    </StackPanel>
+                </Grid>
+                <ProgressBar Grid.Row="1" Height="6" Minimum="0" Maximum="100"
+                             Value="{Binding AiProgressPercentage, Mode=OneWay}"
+                             IsIndeterminate="{Binding IsAiIndeterminate, Mode=OneWay}"
+                             Foreground="#2563EB" Background="#E2E8F0" BorderThickness="0"
+                             Margin="0,0,0,8" />
+                <Border Grid.Row="2" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8"
+                        Visibility="{Binding IsAiLogExpanded, Converter={StaticResource BoolToVis}}">
+                    <ScrollViewer x:Name="AiLogScrollViewer" MaxHeight="135" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl ItemsSource="{Binding AiAnalysisLogs}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Timestamp}" FontFamily="Consolas, Cascadia Code, Courier New" FontSize="11.5"
+                                                   Foreground="#64748B" Margin="0,0,8,0" VerticalAlignment="Top" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Message}" FontFamily="Consolas, Cascadia Code, Courier New" FontSize="11.5"
+                                                   TextWrapping="Wrap">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="#1E293B" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Level}" Value="Success">
+                                                            <Setter Property="Foreground" Value="#15803D" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Level}" Value="Warning">
+                                                            <Setter Property="Foreground" Value="#B45309" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Level}" Value="Error">
+                                                            <Setter Property="Foreground" Value="#DC2626" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+        </Border>
+        <Border Grid.Row="4" Style="{StaticResource Panel}" Margin="0,12,0,0">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />

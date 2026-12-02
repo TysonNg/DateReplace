@@ -1,3 +1,3 @@
 @echo off
-start "" "%~dp0Publish_App_Calendar_v4\ContractDateReplacer.App.exe"
+start "" "%~dp0Publish_App_WordOllama_CuoiThang\ContractDateReplacer.App.exe"
 exit

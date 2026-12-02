@@ -75,21 +75,22 @@ public class WordDocumentScanner : IDocumentScanner
                 if (mainPart?.Document?.Body == null) return segments;
 
                 var scannedTextBoxes = new HashSet<OpenXmlElement>();
+                var styleResolver = new StyleColorResolver(mainPart.StyleDefinitionsPart?.Styles);
 
                 // 1. Quét Main Document Body (Đoạn văn, Bảng, Bảng lồng, Content Control, TextBoxes)
-                ScanContainerElements(mainPart.Document.Body, segments, StoryType.MainDocument, "Nội dung chính", scannedTextBoxes, cancellationToken);
+                ScanContainerElements(mainPart.Document.Body, segments, StoryType.MainDocument, "Nội dung chính", scannedTextBoxes, styleResolver, cancellationToken);
 
                 // 2. Quét Headers (Tiêu đề trang)
-                ScanHeaders(mainPart, segments, scannedTextBoxes, cancellationToken);
+                ScanHeaders(mainPart, segments, scannedTextBoxes, styleResolver, cancellationToken);
 
                 // 3. Quét Footers (Chân trang)
-                ScanFooters(mainPart, segments, scannedTextBoxes, cancellationToken);
+                ScanFooters(mainPart, segments, scannedTextBoxes, styleResolver, cancellationToken);
 
             // 4. Quét Footnotes (Chú thích chân trang)
-            ScanFootnotes(mainPart, segments, scannedTextBoxes, cancellationToken);
+            ScanFootnotes(mainPart, segments, scannedTextBoxes, styleResolver, cancellationToken);
 
                 // 5. Quét Endnotes (Chú thích cuối tài liệu)
-                ScanEndnotes(mainPart, segments, scannedTextBoxes, cancellationToken);
+                ScanEndnotes(mainPart, segments, scannedTextBoxes, styleResolver, cancellationToken);
 
                 return segments;
             }
@@ -111,6 +112,7 @@ public class WordDocumentScanner : IDocumentScanner
         StoryType defaultStoryType,
         string locationPrefix,
         HashSet<OpenXmlElement> scannedTextBoxes,
+        StyleColorResolver styleResolver,
         CancellationToken cancellationToken)
     {
         int paragraphIndex = 0;
@@ -128,17 +130,18 @@ public class WordDocumentScanner : IDocumentScanner
                     paragraph,
                     defaultStoryType,
                     paragraphIndex,
-                    $"{locationPrefix}, Đoạn {paragraphIndex}");
+                    $"{locationPrefix}, Đoạn {paragraphIndex}",
+                    styleResolver: styleResolver);
 
                 if (segment != null) segments.Add(segment);
 
                 // Quét TextBoxes nằm bên trong Paragraph này
-                ScanTextBoxesInElement(paragraph, segments, $"{locationPrefix}, Đoạn {paragraphIndex}", scannedTextBoxes, cancellationToken);
+                ScanTextBoxesInElement(paragraph, segments, $"{locationPrefix}, Đoạn {paragraphIndex}", scannedTextBoxes, styleResolver, cancellationToken);
             }
             else if (element is Table table)
             {
                 tableIndex++;
-                ScanTable(table, segments, $"{locationPrefix} > Bảng {tableIndex}", tableIndex, scannedTextBoxes, cancellationToken);
+                ScanTable(table, segments, $"{locationPrefix} > Bảng {tableIndex}", tableIndex, scannedTextBoxes, styleResolver, cancellationToken);
             }
             else if (element is SdtBlock sdtBlock)
             {
@@ -156,13 +159,14 @@ public class WordDocumentScanner : IDocumentScanner
                         StoryType.ContentControl,
                         $"{locationPrefix} > Thẻ nội dung ({sdtTitle})",
                         scannedTextBoxes,
+                        styleResolver,
                         cancellationToken);
                 }
             }
         }
 
         // Quét toàn bộ TextBoxes dạng Floating hoặc Anchor trong Container nếu chưa quét qua Paragraph
-        ScanFloatingTextBoxes(container, segments, locationPrefix, scannedTextBoxes, cancellationToken);
+        ScanFloatingTextBoxes(container, segments, locationPrefix, scannedTextBoxes, styleResolver, cancellationToken);
     }
 
     private void ScanTable(
@@ -171,6 +175,7 @@ public class WordDocumentScanner : IDocumentScanner
         string tableLocationPrefix,
         int tableIndex,
         HashSet<OpenXmlElement> scannedTextBoxes,
+        StyleColorResolver styleResolver,
         CancellationToken cancellationToken)
     {
         int rowIndex = 0;
@@ -201,12 +206,13 @@ public class WordDocumentScanner : IDocumentScanner
                             $"{cellPrefix}, Đoạn {cellParagraphIndex}",
                             tableIndex,
                             rowIndex,
-                            cellIndex);
+                            cellIndex,
+                            styleResolver: styleResolver);
 
                         if (segment != null) segments.Add(segment);
 
                         // Quét TextBoxes trong đoạn văn của ô
-                        ScanTextBoxesInElement(p, segments, cellPrefix, scannedTextBoxes, cancellationToken);
+                        ScanTextBoxesInElement(p, segments, cellPrefix, scannedTextBoxes, styleResolver, cancellationToken);
                     }
                     else if (cellChild is Table nestedTable)
                     {
@@ -217,6 +223,7 @@ public class WordDocumentScanner : IDocumentScanner
                             $"{cellPrefix} > Bảng lồng {nestedTableIndex}",
                             nestedTableIndex,
                             scannedTextBoxes,
+                            styleResolver,
                             cancellationToken);
                     }
                     else if (cellChild is SdtBlock sdtCellBlock)
@@ -230,6 +237,7 @@ public class WordDocumentScanner : IDocumentScanner
                                 StoryType.ContentControl,
                                 $"{cellPrefix} > Thẻ nội dung",
                                 scannedTextBoxes,
+                                styleResolver,
                                 cancellationToken);
                         }
                     }
@@ -246,6 +254,7 @@ public class WordDocumentScanner : IDocumentScanner
         MainDocumentPart mainPart,
         List<DocumentTextSegment> segments,
         HashSet<OpenXmlElement> scannedTextBoxes,
+        StyleColorResolver styleResolver,
         CancellationToken cancellationToken)
     {
         var headerRefs = mainPart.Document.Descendants<HeaderReference>().ToList();
@@ -269,6 +278,7 @@ public class WordDocumentScanner : IDocumentScanner
                     StoryType.Header,
                     $"Tiêu đề trang (Header - {headerTypeDesc})",
                     scannedTextBoxes,
+                    styleResolver,
                     cancellationToken);
 
                 foreach (var seg in headerSegments)
@@ -285,6 +295,7 @@ public class WordDocumentScanner : IDocumentScanner
         MainDocumentPart mainPart,
         List<DocumentTextSegment> segments,
         HashSet<OpenXmlElement> scannedTextBoxes,
+        StyleColorResolver styleResolver,
         CancellationToken cancellationToken)
     {
         var footerRefs = mainPart.Document.Descendants<FooterReference>().ToList();
@@ -308,6 +319,7 @@ public class WordDocumentScanner : IDocumentScanner
                     StoryType.Footer,
                     $"Chân trang (Footer - {footerTypeDesc})",
                     scannedTextBoxes,
+                    styleResolver,
                     cancellationToken);
 
                 foreach (var seg in footerSegments)
@@ -328,6 +340,7 @@ public class WordDocumentScanner : IDocumentScanner
         MainDocumentPart mainPart,
         List<DocumentTextSegment> segments,
         HashSet<OpenXmlElement> scannedTextBoxes,
+        StyleColorResolver styleResolver,
         CancellationToken cancellationToken)
     {
         if (mainPart.FootnotesPart?.Footnotes == null) return;
@@ -351,6 +364,7 @@ public class WordDocumentScanner : IDocumentScanner
                 StoryType.Footnote,
                 $"Chú thích chân trang {footnoteIndex}",
                 scannedTextBoxes,
+                styleResolver,
                 cancellationToken);
 
             foreach (var seg in fnSegments)
@@ -365,6 +379,7 @@ public class WordDocumentScanner : IDocumentScanner
         MainDocumentPart mainPart,
         List<DocumentTextSegment> segments,
         HashSet<OpenXmlElement> scannedTextBoxes,
+        StyleColorResolver styleResolver,
         CancellationToken cancellationToken)
     {
         if (mainPart.EndnotesPart?.Endnotes == null) return;
@@ -388,6 +403,7 @@ public class WordDocumentScanner : IDocumentScanner
                 StoryType.Endnote,
                 $"Chú thích cuối tài liệu {endnoteIndex}",
                 scannedTextBoxes,
+                styleResolver,
                 cancellationToken);
 
             foreach (var seg in enSegments)
@@ -426,6 +442,7 @@ public class WordDocumentScanner : IDocumentScanner
         List<DocumentTextSegment> segments,
         string parentLocation,
         HashSet<OpenXmlElement> scannedTextBoxes,
+        StyleColorResolver styleResolver,
         CancellationToken cancellationToken)
     {
         var txbxList = FindTextBoxElements(element, scannedTextBoxes);
@@ -435,7 +452,7 @@ public class WordDocumentScanner : IDocumentScanner
         {
             cancellationToken.ThrowIfCancellationRequested();
             tbNum++;
-            ScanTextBoxContent(txbx, segments, $"{parentLocation} > Khung văn bản (TextBox {tbNum})", cancellationToken);
+            ScanTextBoxContent(txbx, segments, $"{parentLocation} > Khung văn bản (TextBox {tbNum})", styleResolver, cancellationToken);
         }
     }
 
@@ -444,6 +461,7 @@ public class WordDocumentScanner : IDocumentScanner
         List<DocumentTextSegment> segments,
         string locationPrefix,
         HashSet<OpenXmlElement> scannedTextBoxes,
+        StyleColorResolver styleResolver,
         CancellationToken cancellationToken)
     {
         var txbxList = FindTextBoxElements(container, scannedTextBoxes);
@@ -453,7 +471,7 @@ public class WordDocumentScanner : IDocumentScanner
         {
             cancellationToken.ThrowIfCancellationRequested();
             tbNum++;
-            ScanTextBoxContent(txbx, segments, $"{locationPrefix} > Khung văn bản nổi {tbNum}", cancellationToken);
+            ScanTextBoxContent(txbx, segments, $"{locationPrefix} > Khung văn bản nổi {tbNum}", styleResolver, cancellationToken);
         }
     }
 
@@ -461,6 +479,7 @@ public class WordDocumentScanner : IDocumentScanner
         OpenXmlElement txbx,
         List<DocumentTextSegment> segments,
         string location,
+        StyleColorResolver styleResolver,
         CancellationToken cancellationToken)
     {
         int pIndex = 0;
@@ -473,7 +492,8 @@ public class WordDocumentScanner : IDocumentScanner
                 p,
                 StoryType.TextBox,
                 pIndex,
-                $"{location}, Đoạn {pIndex}");
+                $"{location}, Đoạn {pIndex}",
+                styleResolver: styleResolver);
 
             if (seg != null)
             {
@@ -500,7 +520,8 @@ public class WordDocumentScanner : IDocumentScanner
         int rowIndex = -1,
         int cellIndex = -1,
         string? headerType = null,
-        string? footerType = null)
+        string? footerType = null,
+        StyleColorResolver? styleResolver = null)
     {
         var runs = GetParagraphRuns(paragraph).ToList();
         if (runs.Count == 0) return null;
@@ -542,7 +563,9 @@ public class WordDocumentScanner : IDocumentScanner
             bool isBold = rPr?.Bold != null && (rPr.Bold.Val == null || rPr.Bold.Val.Value);
             bool isItalic = rPr?.Italic != null && (rPr.Italic.Val == null || rPr.Italic.Val.Value);
             bool isUnderline = rPr?.Underline != null;
-            string? color = rPr?.Color?.Val?.Value;
+            string? color = styleResolver != null
+                ? styleResolver.ResolveColor(paragraph, run)
+                : rPr?.Color?.Val?.Value;
             string? fontName = rPr?.RunFonts?.Ascii?.Value ?? rPr?.RunFonts?.HighAnsi?.Value;
             string? fontSize = rPr?.FontSize?.Val?.Value;
 
@@ -619,6 +642,73 @@ public class WordDocumentScanner : IDocumentScanner
             }
 
             yield return desc;
+        }
+    }
+
+    private sealed class StyleColorResolver
+    {
+        private readonly Dictionary<string, Style> _stylesById = new(StringComparer.OrdinalIgnoreCase);
+        private readonly string? _defaultColor;
+
+        public StyleColorResolver(Styles? styles)
+        {
+            if (styles == null) return;
+
+            foreach (var style in styles.Elements<Style>())
+            {
+                string? id = style.StyleId?.Value;
+                if (!string.IsNullOrWhiteSpace(id))
+                {
+                    _stylesById[id] = style;
+                }
+            }
+
+            _defaultColor = styles.DocDefaults?.RunPropertiesDefault?.RunPropertiesBaseStyle?.Color?.Val?.Value;
+        }
+
+        public string? ResolveColor(Paragraph paragraph, Run run)
+        {
+            string? directColor = run.RunProperties?.Color?.Val?.Value;
+            if (!string.IsNullOrWhiteSpace(directColor))
+            {
+                return directColor;
+            }
+
+            string? runStyleColor = ResolveStyleChainColor(run.RunProperties?.RunStyle?.Val?.Value);
+            if (!string.IsNullOrWhiteSpace(runStyleColor))
+            {
+                return runStyleColor;
+            }
+
+            string? paragraphStyleColor = ResolveStyleChainColor(paragraph.ParagraphProperties?.ParagraphStyleId?.Val?.Value);
+            if (!string.IsNullOrWhiteSpace(paragraphStyleColor))
+            {
+                return paragraphStyleColor;
+            }
+
+            return _defaultColor;
+        }
+
+        private string? ResolveStyleChainColor(string? styleId)
+        {
+            if (string.IsNullOrWhiteSpace(styleId) || _stylesById.Count == 0)
+                return null;
+
+            var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string? currentId = styleId;
+            while (!string.IsNullOrWhiteSpace(currentId) && visited.Add(currentId))
+            {
+                if (!_stylesById.TryGetValue(currentId, out var style))
+                    break;
+
+                string? color = style.StyleRunProperties?.Color?.Val?.Value;
+                if (!string.IsNullOrWhiteSpace(color))
+                    return color;
+
+                currentId = style.BasedOn?.Val?.Value;
+            }
+
+            return null;
         }
     }
 

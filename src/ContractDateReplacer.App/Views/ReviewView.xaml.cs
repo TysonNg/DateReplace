@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows.Data;
@@ -30,8 +31,7 @@ public partial class ReviewView : UserControl
     {
         if (_viewModel == null && DataContext is ReviewViewModel viewModel)
         {
-            _viewModel = viewModel;
-            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            AttachViewModel(viewModel);
             RenderPreview();
         }
     }
@@ -39,10 +39,9 @@ public partial class ReviewView : UserControl
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         DetachViewModel();
-        _viewModel = e.NewValue as ReviewViewModel;
-        if (_viewModel != null)
+        if (e.NewValue is ReviewViewModel viewModel)
         {
-            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            AttachViewModel(viewModel);
         }
 
         RenderPreview();
@@ -53,12 +52,28 @@ public partial class ReviewView : UserControl
         DetachViewModel();
     }
 
+    private void AttachViewModel(ReviewViewModel viewModel)
+    {
+        _viewModel = viewModel;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.AiAnalysisLogs.CollectionChanged += OnAiAnalysisLogsCollectionChanged;
+    }
+
     private void DetachViewModel()
     {
         if (_viewModel != null)
         {
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.AiAnalysisLogs.CollectionChanged -= OnAiAnalysisLogsCollectionChanged;
             _viewModel = null;
+        }
+    }
+
+    private void OnAiAnalysisLogsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action == NotifyCollectionChangedAction.Add && AiLogScrollViewer != null)
+        {
+            Dispatcher.BeginInvoke(() => AiLogScrollViewer.ScrollToEnd(), DispatcherPriority.Background);
         }
     }
 

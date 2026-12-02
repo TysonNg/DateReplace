@@ -30,7 +30,7 @@ public partial class AttendanceCalendarViewModel : ObservableObject
     [ObservableProperty] private int _selectedMonth = DateTime.Today.Month;
     [ObservableProperty] private int _selectedYear = DateTime.Today.Year;
     [ObservableProperty] private bool _isBusy;
-    [ObservableProperty] private string _statusMessage = "Chọn tệp Excel có bảng chấm công để bắt đầu.";
+    [ObservableProperty] private string _statusMessage = "Chọn tệp Word hoặc Excel có bảng chấm công để bắt đầu.";
     [ObservableProperty] private string _periodText = "";
     [ObservableProperty] private string _outputPath = "";
     public bool CanEdit => !IsBusy;
@@ -109,8 +109,9 @@ public partial class AttendanceCalendarViewModel : ObservableObject
         var preview = _preview!; var table = preview.Table!; string source = SourcePath;
         string directory = Path.GetDirectoryName(Path.GetFullPath(source))!;
         string stem = $"{Path.GetFileNameWithoutExtension(source)}_{preview.Month:00}_{preview.Year}";
-        string suggested = Path.Combine(directory, stem + ".xlsx"); int suffix = 2;
-        while (File.Exists(suggested)) suggested = Path.Combine(directory, $"{stem}_{suffix++}.xlsx");
+        string extension = Path.GetExtension(source);
+        string suggested = Path.Combine(directory, stem + extension); int suffix = 2;
+        while (File.Exists(suggested)) suggested = Path.Combine(directory, $"{stem}_{suffix++}{extension}");
         string? destination = _dialogs.SaveWorkbook(suggested); if (destination == null) return;
         IsBusy = true; OutputPath = ""; BackupRecord? record = null;
         try
